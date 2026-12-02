@@ -40,6 +40,8 @@ from fava.core.documents import is_document_or_import_file
 from fava.core.fava_options import All_OPTS
 from fava.core.file import GeneratedEntryError
 from fava.core.file import get_entry_slice
+from fava.beans.create import document as create_document
+from fava.beans.funcs import hash_entry
 from fava.core.filters import FilterError
 from fava.core.group_entries import group_entries_by_type
 from fava.core.ingest import filepath_in_primary_imports_folder
@@ -70,6 +72,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from fava.internal_api import ChartData
     from fava.util.date import DateRange
     from fava.util.date import IntervalKey
+
+from datetime import date
 
 
 json_api = Blueprint("json_api", __name__)
@@ -383,7 +387,12 @@ def get_source_slice(entry_hash: str) -> SourceSlice:
 
 @api_endpoint
 def put_move(account: str, new_name: str, filename: str) -> str:
-    """Move a document."""
+    """Move a document.
+
+    Moves the file on disk and updates the corresponding Document entry
+    in the ledger so that both the physical file and ledger reference
+    point to the same managed path.
+    """
     if not g.ledger.options["documents"]:
         raise DocumentDirectoryMissingError
 
@@ -401,6 +410,30 @@ def put_move(account: str, new_name: str, filename: str) -> str:
 
     new_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(filename, new_path)
+    new_path_str = str(new_path)
+    doc_entry = None
+    for doc in g.ledger.all_entries_by_type.Document:
+        if doc.filename == filename or Path(doc.filename).resolve() == file_path.resolve():
+            doc_entry = doc
+            break
+
+    if doc_entry is not None:
+        if doc_entry.meta.get("lineno", 1) == 0:
+            # Auto-discovered document (not in the source file).
+            # The physical move is enough; Beancount re-discovers
+            # the file at its new location on the next load.
+            pass
+        else:
+            entry_slice = get_entry_slice(doc_entry)
+            updated_source = entry_slice.slice.replace(
+                doc_entry.filename, new_path_str
+            )
+            g.ledger.file.save_entry_slice(
+                hash_entry(doc_entry), updated_source, entry_slice.sha256sum
+            )
+    else:
+        doc = create_document({}, date.today(), account, new_path_str)
+        g.ledger.file.insert_entries([doc])
 
     return f"Moved {filename} to {new_path}."
 
