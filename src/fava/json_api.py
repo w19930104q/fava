@@ -346,8 +346,9 @@ def get_payee_accounts(payee: str) -> Sequence[str]:
 @api_endpoint
 def get_query(query_string: str) -> QueryResultTable | QueryResultText:
     """Run a Beancount query."""
+    conv = g.conv if request.args.get("conversion") else None
     return g.ledger.query_shell.execute_query_serialised(
-        g.filtered.entries_with_all_prices, query_string
+        g.filtered.entries_with_all_prices, query_string, conv
     )
 
 

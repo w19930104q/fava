@@ -324,6 +324,7 @@ export const get_payee_transaction = define_endpoint(
 );
 export const get_query = define_endpoint("query", query_validator, [
   ...filters,
+  "conversion",
   "query_string",
 ]);
 export const get_source = define_endpoint("source", source_validator, [

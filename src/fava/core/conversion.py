@@ -9,7 +9,9 @@ from abc import ABC
 from abc import abstractmethod
 from typing import TYPE_CHECKING
 
+from beancount.core.inventory import Inventory
 from fava.core.inventory import _Amount
+from fava.core.inventory import CounterInventory
 from fava.core.inventory import SimpleCounterInventory
 
 try:
@@ -20,12 +22,9 @@ except ImportError:  # pragma: no cover
 if TYPE_CHECKING:  # pragma: no cover
     import datetime as dt
 
-    from beancount.core.inventory import Inventory
-
     from fava.beans.prices import FavaPriceMap
     from fava.beans.protocols import Amount
     from fava.beans.protocols import Position
-    from fava.core.inventory import CounterInventory
 
 
 def get_cost(pos: Position) -> Amount:
@@ -127,6 +126,19 @@ class Conversion(ABC):
         date: dt.date | None = None,
     ) -> SimpleCounterInventory:
         """Apply the conversion to an inventory (CounterInventory)."""
+
+    def apply_inventory(
+        self,
+        inventory: Inventory,
+        prices: FavaPriceMap | None = None,
+        date: dt.date | None = None,
+    ) -> SimpleCounterInventory:
+        """Apply the conversion to a Beancount Inventory."""
+        counter = CounterInventory()
+        if inventory is not None:
+            for pos in inventory:
+                counter.add_position(pos)
+        return self.apply(counter, prices, date)
 
 
 class _AtCostConversion(Conversion):

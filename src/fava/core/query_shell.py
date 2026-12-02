@@ -184,13 +184,17 @@ class QueryShell(FavaModule):
         self.shell = FavaBQLShell(ledger)
 
     def execute_query_serialised(
-        self, entries: Sequence[Directive], query: str
+        self,
+        entries: Sequence[Directive],
+        query: str,
+        conversion: Conversion | None = None,
     ) -> QueryResultTable | QueryResultText:
         """Run a query and returns its serialised result.
 
         Arguments:
             entries: The entries to run the query on.
             query: A query string.
+            conversion: Optional conversion to apply to inventory values.
 
         Returns:
             Either a table or a text result (depending on the query).
@@ -200,7 +204,14 @@ class QueryShell(FavaModule):
         """
         res = self.shell.run(entries, query)
         return (
-            QueryResultText(res) if isinstance(res, str) else _serialise(res)
+            QueryResultText(res)
+            if isinstance(res, str)
+            else _serialise(
+                res,
+                conversion,
+                prices=self.ledger.prices,
+                date=None,
+            )
         )
 
     def query_to_file(
@@ -208,6 +219,7 @@ class QueryShell(FavaModule):
         entries: Sequence[Directive],
         query_string: str,
         result_format: str,
+        conversion: Conversion | None = None,
     ) -> tuple[str, io.BytesIO]:
         """Get query result as file.
 
@@ -215,6 +227,7 @@ class QueryShell(FavaModule):
             entries: The entries to run the query on.
             query_string: A string, the query to run.
             result_format: The file format to save to.
+            conversion: Optional conversion to apply to inventory values.
 
         Returns:
             A tuple (name, data), where name is either 'query_result' or the
@@ -241,12 +254,30 @@ class QueryShell(FavaModule):
         if isinstance(res, str):
             raise NonExportableQueryError
 
-        rrows = res.fetchall()
-        rtypes = res.description
-        dcontext = self.ledger.options["dcontext"]
-        assert isinstance(dcontext, DisplayContext)  # noqa: S101
-        dformat = dcontext.build()
-        types, rows = numberify_results(rtypes, rrows, dformat)
+        if conversion is not None:
+            # Use the same serialisation chain as page display; then
+            # convert each cell to a string for CSV/Excel export.
+            serialised = _serialise(
+                res,
+                conversion,
+                prices=self.ledger.prices,
+                date=None,
+            )
+            rows: list[tuple[object, ...]] = [
+                tuple(
+                    _serialised_cell_to_str(cell)
+                    for cell in srow
+                )
+                for srow in serialised.rows
+            ]
+            types = serialised.types
+        else:
+            rrows = res.fetchall()
+            rtypes = res.description
+            dcontext = self.ledger.options["dcontext"]
+            assert isinstance(dcontext, DisplayContext)  # noqa: S101
+            dformat = dcontext.build()
+            types, rows = numberify_results(rtypes, rrows, dformat)
 
         if result_format == "csv":
             data = to_csv(types, rows)
@@ -258,15 +289,64 @@ class QueryShell(FavaModule):
         return name, data
 
 
-def _serialise(cursor: Cursor) -> QueryResultTable:
+def _serialise(
+    cursor: Cursor,
+    conversion: Conversion | None = None,
+    prices: FavaPriceMap | None = None,
+    date: dt.date | None = None,
+) -> QueryResultTable:
     """Serialise the query result."""
+    from fava.core.query import InventoryColumn
+
     dtypes = [
         COLUMNS.get(c.datatype, ObjectColumn)(c.name)
         for c in cursor.description
     ]
-    mappers = [d.serialise for d in dtypes]
     mapped_rows = [
-        tuple(mapper(row[i]) for i, mapper in enumerate(mappers))
+        tuple(
+            col.serialise(
+                row[i],
+                conversion,
+                prices=prices,
+                date=date,
+            )
+            if isinstance(col, InventoryColumn)
+            else col.serialise(row[i])
+            for i, col in enumerate(dtypes)
+        )
         for row in cursor
     ]
     return QueryResultTable(dtypes, mapped_rows)  # ty:ignore[invalid-argument-type]
+
+
+def _serialised_cell_to_str(cell: object) -> str:
+    """Convert a serialised query cell to its string representation.
+
+    This mirrors what numberify_results would produce, ensuring consistent
+    output for CSV/Excel exports.
+    """
+    if cell is None:
+        return ""
+    if isinstance(cell, bool):
+        return str(cell).upper()
+    if isinstance(cell, (int, float)):
+        return str(cell)
+    if isinstance(cell, dt.date):
+        return str(cell)
+    if isinstance(cell, Decimal):
+        return str(cell)
+    # SimpleCounterInventory is a dict subclass
+    if isinstance(cell, dict):
+        return ", ".join(
+            f"{num} {cur}" for cur, num in cell.items()
+        )
+    # _Amount from fava.core.inventory
+    if hasattr(cell, 'number') and hasattr(cell, 'currency'):
+        return f"{cell.number} {cell.currency}"
+    # _Position from fava.core.inventory
+    if hasattr(cell, 'units') and hasattr(cell, 'cost'):
+        s = f"{cell.units.number} {cell.units.currency}"
+        if cell.cost is not None:
+            s += f" {{{cell.cost.number} {cell.cost.currency}}}"
+        return s
+    return str(cell)

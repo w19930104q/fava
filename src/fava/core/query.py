@@ -24,6 +24,8 @@ if TYPE_CHECKING:  # pragma: no cover
     from fava.beans import protocols
     from fava.core.inventory import SimpleCounterInventory
 
+    from fava.core.conversion import Conversion
+
     T = TypeVar("T")
 
     QueryRowValue = Any
@@ -159,15 +161,24 @@ class ObjectColumn(BaseColumn):
 
 @dataclass(frozen=True, slots=True)
 class InventoryColumn(BaseColumn):
-    """A str query column."""
+    """An inventory query column."""
 
     dtype: str = "Inventory"
 
     @staticmethod
     def serialise(
         val: Inventory | None,
+        conversion: Conversion | None = None,
+        prices: FavaPriceMap | None = None,
+        date: dt.date | None = None,
     ) -> SimpleCounterInventory | None:
         """Serialise an inventory."""
+        if conversion is not None:
+            return (
+                conversion.apply_inventory(val, prices, date)
+                if val is not None
+                else None
+            )
         return UNITS.apply_inventory(val) if val is not None else None
 
 

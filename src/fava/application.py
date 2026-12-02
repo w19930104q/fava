@@ -394,10 +394,12 @@ def _setup_routes(fava_app: Flask) -> None:  # noqa: PLR0915
     @fava_app.route("/<bfile>/download-query/query_result.<result_format>")
     def download_query(result_format: str) -> Response:
         """Download a query result."""
+        conv = g.conv if request.args.get("conversion") else None
         name, data = g.ledger.query_shell.query_to_file(
             g.filtered.entries_with_all_prices,
             request.args.get("query_string", ""),
             result_format,
+            conv,
         )
 
         filename = f"{secure_filename(name.strip())}.{result_format}"
