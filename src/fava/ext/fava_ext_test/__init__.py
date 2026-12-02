@@ -57,7 +57,7 @@ def _portfolio_data(nodes: list[TreeNode]) -> QueryResultTable:
     account_balances: list[tuple[str, Decimal | None]] = []
     total = Decimal()
     for node in nodes:
-        balance = g.conv.apply(node.balance, g.ledger.prices)
+        balance = g.conv.apply(node.balance, g.ledger.prices, g.filtered.end_date)
         if currency in balance:
             balance_dec = balance[currency]
             total += balance_dec

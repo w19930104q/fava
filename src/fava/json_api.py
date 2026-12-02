@@ -852,7 +852,7 @@ def get_account_report(
                 tree.get(a).serialise(
                     g.conv,
                     g.ledger.prices,
-                    date_range.end_inclusive,
+                    g.filtered.end_date if accumulate else date_range.end_inclusive,
                     with_cost=False,
                 )
                 for tree, date_range in zip(
