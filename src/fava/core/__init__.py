@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import date
 from datetime import timedelta
@@ -407,9 +408,46 @@ class FavaLedger:
 
     def load_file(self) -> None:
         """Load the main file and all included files and set attributes."""
-        self.all_entries, self.load_errors, self.options = load_uncached(
-            self.beancount_file_path,
-            is_encrypted=self._is_encrypted,
+        prev_entries = getattr(self, "all_entries", None)
+        prev_errors = getattr(self, "load_errors", None)
+
+        try:
+            entries, errors, options = load_uncached(
+                self.beancount_file_path,
+                is_encrypted=self._is_encrypted,
+            )
+        except Exception:
+            if prev_entries is not None:
+                logging.getLogger(__name__).warning(
+                    "Failed to load ledger file '%s',"
+                    " keeping previous state.",
+                    self.beancount_file_path,
+                    exc_info=True,
+                )
+                return
+            raise
+
+        if prev_entries is not None and prev_errors is not None:
+            prev_was_clean = len(prev_errors) == 0
+            new_has_errors = len(errors) > 0
+            if prev_was_clean and new_has_errors:
+                logging.getLogger(__name__).warning(
+                    "Newly loaded ledger '%s' is worse than previous"
+                    " state (prev entries=%d errors=%d,"
+                    " new entries=%d errors=%d),"
+                    " keeping previous state.",
+                    self.beancount_file_path,
+                    len(prev_entries),
+                    len(prev_errors),
+                    len(entries),
+                    len(errors),
+                )
+                return
+
+        self.all_entries, self.load_errors, self.options = (
+            entries,
+            errors,
+            options,
         )
         self.get_filtered.cache_clear()
         self.get_entry.cache_clear()
