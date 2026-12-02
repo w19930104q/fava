@@ -7,6 +7,7 @@ import { base_url } from "./stores/index.ts";
 import {
   chart_key_param,
   pathname,
+  search_params,
   synced_search_params,
 } from "./stores/url.ts";
 
@@ -115,8 +116,11 @@ export const url_for_source = derived(
 
 /** URL for the account report (derived store to keep track of filter changes.). */
 export const url_for_account = derived(
-  url_for,
-  ($url_for) =>
-    (account: string, params?: Record<string, string>): string =>
-      $url_for(`account/${account}/`, params),
+  [url_for, search_params],
+  ([$url_for, $search_params]) =>
+    (account: string, params?: Record<string, string>): string => {
+      const r_val = $search_params.get("r");
+      const auto_r = r_val ? { r: r_val } : {};
+      return $url_for(`account/${account}/`, { ...auto_r, ...params });
+    },
 );

@@ -196,7 +196,7 @@ def _inject_filters(endpoint: str, values: dict[str, str]) -> None:
         values["bfile"] = g.beancount_file_slug
     if endpoint in {"static", "index"}:
         return
-    for name in ("conversion", "interval", "account", "filter", "time"):
+    for name in ("conversion", "interval", "account", "filter", "time", "r"):
         if name not in values:
             val = request.args.get(name)
             if val is not None:

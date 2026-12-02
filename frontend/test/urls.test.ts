@@ -46,6 +46,25 @@ test("keep chart only for links to the same report", () => {
   current_url.set(previous_url);
 });
 
+
+test("keep r param for url_for_account navigation", () => {
+  const previous_url = store_get(current_url);
+  current_url.set(
+    new URL("http://localhost/long-example/account/Assets/?r=changes&filter=daily"),
+  );
+  const $url_for_account = store_get(url_for_account);
+  equal(
+    $url_for_account("Expenses"),
+    "/long-example/account/Expenses/?filter=daily&r=changes",
+  );
+  // Explicit r override works
+  equal(
+    $url_for_account("Expenses", { r: "balances" }),
+    "/long-example/account/Expenses/?filter=daily&r=balances",
+  );
+  current_url.set(previous_url);
+});
+
 test("extract relative path from URL", () => {
   const $base_url = store_get(base_url);
   equal($base_url, "/long-example/");

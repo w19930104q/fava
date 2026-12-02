@@ -2,7 +2,7 @@
   import ChartSwitcher from "../../charts/ChartSwitcher.svelte";
   import { ParsedHierarchyChart } from "../../charts/hierarchy.ts";
   import { get_date_format } from "../../format.ts";
-  import { url_for_account } from "../../helpers.ts";
+  import { url_for, url_for_account } from "../../helpers.ts";
   import { _ } from "../../i18n.ts";
   import { is_non_empty } from "../../lib/array.ts";
   import { interval_label } from "../../lib/interval.ts";
@@ -48,7 +48,7 @@
     <h3>
       {#if report_type !== "journal"}
         <a
-          href={$url_for_account(account)}
+          href={$url_for(`account/${account}/`)}
           title={_("Journal of all entries for this Account and Sub-Accounts")}
         >
           {_("Account Journal")}
